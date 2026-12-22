@@ -126,6 +126,7 @@ export class GroupManager implements GroupHost {
 
     remember(): RememberedGroup[] {
         const current = this.groups.map(group => ({
+            id: group.id,
             kind: group.kind,
             name: group.name,
             windows: [...group.windows],
@@ -152,7 +153,7 @@ export class GroupManager implements GroupHost {
     #recall(remembered: readonly RememberedGroup[]): void {
         const open = new Set(global.display.list_all_windows());
 
-        for (const { kind, name, windows, layout } of remembered) {
+        for (const { id, kind, name, windows, layout } of remembered) {
             const left = windows.filter(
                 window => open.has(window) && this.groupOf(window) === null,
             );
@@ -162,7 +163,7 @@ export class GroupManager implements GroupHost {
             }
 
             const group = this.#placeOnce(() => {
-                const created = this.#create(kind, layout.area, left);
+                const created = this.#create(kind, layout.area, left, id);
 
                 created.restoreLayout(layout);
 
@@ -215,6 +216,27 @@ export class GroupManager implements GroupHost {
         });
     }
 
+    gather(kind: GroupKind, windows: readonly Meta.Window[], fill: boolean): WindowGroup | null {
+        const [first] = windows;
+
+        if (first === undefined || windows.length < 2) {
+            return null;
+        }
+
+        for (const window of windows) {
+            this.leave(window);
+            Windows.setMinimized(window, false);
+
+            if (window.get_workspace() !== first.get_workspace()) {
+                window.change_workspace(first.get_workspace());
+            }
+        }
+
+        const area = fill ? Windows.workAreaOf(first) : this.#areaOf(first);
+
+        return this.#placeOnce(() => this.#create(kind, area, windows));
+    }
+
     leave(window: Meta.Window): void {
         const group = this.groupOf(window);
 
@@ -251,7 +273,7 @@ export class GroupManager implements GroupHost {
 
         this.dissolve(group);
 
-        const created = this.#placeOnce(() => this.#create(kind, area, windows));
+        const created = this.#placeOnce(() => this.#create(kind, area, windows, group.id));
 
         created.name = group.name;
     }
@@ -361,10 +383,16 @@ export class GroupManager implements GroupHost {
         group.sizeRefused(window, placement.rect, actual);
     }
 
-    #create(kind: GroupKind, area: Rect, windows: readonly Meta.Window[]): WindowGroup {
-        const group = createGroup(kind, this, this.#nextId, area);
+    // A group keeps its id when it is converted or comes back after the lock screen, so programs can hold on to it
+    #create(
+        kind: GroupKind,
+        area: Rect,
+        windows: readonly Meta.Window[],
+        id = this.#nextId,
+    ): WindowGroup {
+        const group = createGroup(kind, this, id, area);
 
-        this.#nextId += 1;
+        this.#nextId = Math.max(this.#nextId, id + 1);
         this.#groups.add(group);
 
         for (const window of windows) {

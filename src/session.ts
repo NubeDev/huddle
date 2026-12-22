@@ -11,6 +11,7 @@ import { Keybindings } from './keybindings/keybindings.js';
 import { Picker } from './picker/picker.js';
 import type { SessionOptions } from './session.types.js';
 import { AltTabGroups } from './switcher/altTabGroups.js';
+import { ControlService } from './control/controlService.js';
 import { AccentStyles } from './ui/accentStyles.js';
 import { Indicator } from './ui/indicator.js';
 import { RenameDialog } from './ui/renameDialog.js';
@@ -37,6 +38,8 @@ export class HuddleSession {
 
     #indicator: Indicator | null = null;
 
+    #control: ControlService | null = null;
+
     #renameDialog: RenameDialog | null = null;
 
     constructor(options: SessionOptions) {
@@ -55,6 +58,7 @@ export class HuddleSession {
         this.#dock.enable();
         this.#bindShortcuts();
         this.#syncIndicator();
+        this.#syncControl();
         this.#manager.recallSoon(options.remembered);
 
         this.#signals.track(
@@ -63,6 +67,25 @@ export class HuddleSession {
                 this.#syncIndicator();
             }),
         );
+        this.#signals.track(
+            options.settings,
+            options.settings.connect('changed::allow-control', () => {
+                this.#syncControl();
+            }),
+        );
+    }
+
+    #syncControl(): void {
+        const wanted = this.#options.settings.get_boolean('allow-control');
+
+        if (wanted && this.#control === null) {
+            this.#control = new ControlService(this.#manager);
+        }
+
+        if (!wanted) {
+            this.#control?.destroy();
+            this.#control = null;
+        }
     }
 
     remember(): RememberedGroup[] {
@@ -71,6 +94,8 @@ export class HuddleSession {
 
     destroy(): void {
         this.#signals.clear();
+        this.#control?.destroy();
+        this.#control = null;
         this.#renameDialog?.close();
         this.#renameDialog = null;
         this.#altTab.disable();

@@ -136,6 +136,26 @@ Turn it on with the Extensions app or this command.
 gnome-extensions enable huddle@danielbrai.dev
 ```
 
+## Letting an AI assistant arrange windows
+
+`mcp/` holds a small [MCP](https://modelcontextprotocol.io) server, so Claude Code, Codex, Cursor or any other assistant that runs local MCP servers can use Huddle.
+Ask for something like "put this terminal next to localhost:3000 in a group called UI".
+
+It can list windows and groups, make, name, resize and break up groups, bring a window to the front, and open a web page in a new window of your own browser.
+It can't read what is inside a window, type into it, close it, or pull out a browser tab that is already open.
+
+Building it needs [Rust](https://rustup.rs) 1.88 or newer.
+
+```bash
+make install-mcp
+claude mcp add --scope user huddle -- ~/.local/bin/huddle-mcp
+```
+
+Other assistants need the same thing in their own settings: a stdio server that runs `~/.local/bin/huddle-mcp`.
+
+Then turn on Allow control in Huddle's settings.
+It's off by default because every program you run can then see your window titles and arrange your groups over D-Bus.
+
 ## Supported GNOME versions
 
 One build covers GNOME 45 to 51.

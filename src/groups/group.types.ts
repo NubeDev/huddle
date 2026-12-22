@@ -16,6 +16,7 @@ export interface GroupLayout {
 }
 
 export interface RememberedGroup {
+    id: number;
     kind: GroupKind;
     name: string | null;
     windows: readonly Meta.Window[];

@@ -20,6 +20,7 @@ export class GeneralPage {
         this.page.add(this.#stacks());
         this.page.add(this.#splits());
         this.page.add(this.#everyGroup());
+        this.page.add(this.#control());
     }
 
     #stacks(): Adw.PreferencesGroup {
@@ -36,6 +37,19 @@ export class GeneralPage {
 
         group.add(enumRow(this.#settings, 'split-direction', _('New splits go'), directions));
         group.add(spinRow(this.#settings, 'split-gap', _('Gap between windows')));
+
+        return group;
+    }
+
+    #control(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({
+            title: _('Control by other programs'),
+            description: _(
+                'Programs you run, such as an AI assistant, can see your window titles and arrange groups. They cannot read what is inside a window or type into it.',
+            ),
+        });
+
+        group.add(switchRow(this.#settings, 'allow-control', _('Allow control')));
 
         return group;
     }

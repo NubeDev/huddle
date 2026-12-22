@@ -4,7 +4,7 @@ DIST := dist
 ZIP := $(DIST)/$(UUID).shell-extension.zip
 SASS := pnpm exec sass --no-source-map --style=expanded
 
-.PHONY: build pack install uninstall check clean
+.PHONY: build pack install uninstall install-mcp check clean
 
 build: clean
 	pnpm exec tsc -p tsconfig.build.json
@@ -28,6 +28,10 @@ pack: build
 
 install: pack
 	gnome-extensions install --force $(ZIP)
+
+install-mcp:
+	cargo build --release --locked --manifest-path mcp/Cargo.toml
+	install -Dm755 mcp/target/release/huddle-mcp $(HOME)/.local/bin/huddle-mcp
 
 uninstall:
 	gnome-extensions uninstall $(UUID)

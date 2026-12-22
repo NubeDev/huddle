@@ -32,6 +32,10 @@
       <default>false</default>
       <summary>Show groups in the dock next to Show Apps</summary>
     </key>
+    <key name="allow-control" type="b">
+      <default>false</default>
+      <summary>Let other programs and AI assistants list your windows and manage groups</summary>
+    </key>
     <key name="pick-timeout" type="i">
       <range min="3" max="30"/>
       <default>10</default>
