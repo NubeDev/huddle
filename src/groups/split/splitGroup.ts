@@ -8,7 +8,7 @@ import { Outline } from '../../ui/outline.js';
 import * as WindowLayer from '../../ui/windowLayer.helpers.js';
 import { WindowGroup } from '../group.js';
 import { moveItem } from '../group.helpers.js';
-import type { GroupHost } from '../group.types.js';
+import type { GroupHost, GroupLayout } from '../group.types.js';
 import { MIN_BACKDROP_INSET, NO_MINIMUM, NUDGE_STEP } from './split.constants.js';
 import { evenWeights, fitLayout, nudgeWeights, resizeSplit, splitSlots } from './split.helpers.js';
 import type { SplitLayout } from './split.types.js';
@@ -119,6 +119,24 @@ export class SplitGroup extends WindowGroup {
         this.#backdrop.setInset(this.#inset());
         this.#backdrop.setGeometry(this.#area);
         WindowLayer.placeBelow(this.#backdrop.actor, lowest);
+    }
+
+    override saveLayout(): GroupLayout {
+        return { area: this.#area, vertical: this.#vertical, weights: [...this.#weights] };
+    }
+
+    // A window that closed in the meantime leaves a weight too many, so the rest share evenly again
+    override restoreLayout(layout: GroupLayout): void {
+        const weights = layout.weights ?? [];
+
+        this.#area = layout.area;
+        this.#vertical = layout.vertical ?? this.#vertical;
+
+        if (weights.length === this.members.length) {
+            this.#weights = [...weights];
+        }
+
+        this.layout();
     }
 
     destroy(): void {

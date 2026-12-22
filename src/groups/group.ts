@@ -3,7 +3,7 @@ import type Meta from 'gi://Meta';
 import type { Rect } from '../common/geometry.types.js';
 import * as Windows from '../common/windows.helpers.js';
 import { moveItem, stepAround } from './group.helpers.js';
-import type { GroupHost, GroupKind } from './group.types.js';
+import type { GroupHost, GroupKind, GroupLayout } from './group.types.js';
 
 export abstract class WindowGroup {
     abstract readonly kind: GroupKind;
@@ -103,6 +103,12 @@ export abstract class WindowGroup {
     trackGeometry(_window: Meta.Window): void {}
 
     release(): void {}
+
+    saveLayout(): GroupLayout {
+        return { area: this.bounds };
+    }
+
+    restoreLayout(_layout: GroupLayout): void {}
 
     nudge(_window: Meta.Window, _direction: number): void {}
 

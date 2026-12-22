@@ -5,6 +5,7 @@ import { SignalBag } from './common/signalBag.js';
 import * as Windows from './common/windows.helpers.js';
 import type { WindowGroup } from './groups/group.js';
 import { DockGroups } from './dock/dockGroups.js';
+import type { RememberedGroup } from './groups/group.types.js';
 import { GroupManager } from './groups/groupManager.js';
 import { Keybindings } from './keybindings/keybindings.js';
 import { Picker } from './picker/picker.js';
@@ -54,6 +55,7 @@ export class HuddleSession {
         this.#dock.enable();
         this.#bindShortcuts();
         this.#syncIndicator();
+        this.#manager.recallSoon(options.remembered);
 
         this.#signals.track(
             options.settings,
@@ -61,6 +63,10 @@ export class HuddleSession {
                 this.#syncIndicator();
             }),
         );
+    }
+
+    remember(): RememberedGroup[] {
+        return this.#manager.remember();
     }
 
     destroy(): void {

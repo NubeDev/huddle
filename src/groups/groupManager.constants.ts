@@ -8,3 +8,6 @@ export const PLACEMENT_CHECKS = 5;
 
 // Settings that change how existing groups look, the rest only matter when something new happens
 export const LAYOUT_KEYS = ['tab-bar-height', 'split-gap', 'highlight-focused-group'];
+
+// Long enough for the other extensions to come back after the lock screen
+export const RECALL_MILLISECONDS = 300;

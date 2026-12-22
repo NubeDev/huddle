@@ -7,7 +7,7 @@ import * as Windows from '../../common/windows.helpers.js';
 import { TabBar } from '../../ui/tabBar.js';
 import * as WindowLayer from '../../ui/windowLayer.helpers.js';
 import { WindowGroup } from '../group.js';
-import type { GroupHost } from '../group.types.js';
+import type { GroupHost, GroupLayout } from '../group.types.js';
 import {
     areaAroundContent,
     areaFittingContent,
@@ -122,6 +122,24 @@ export class StackGroup extends WindowGroup {
         for (const member of this.members) {
             this.host.place(member, this.#area);
         }
+    }
+
+    override saveLayout(): GroupLayout {
+        return { area: this.#area, front: this.#front, restore: this.#restore };
+    }
+
+    override restoreLayout(layout: GroupLayout): void {
+        const front = layout.front ?? null;
+
+        this.#area = layout.area;
+        this.#restore = layout.restore ?? null;
+
+        if (front !== null && this.has(front)) {
+            this.#front = front;
+            this.#bar.setActive(front);
+        }
+
+        this.layout();
     }
 
     destroy(): void {

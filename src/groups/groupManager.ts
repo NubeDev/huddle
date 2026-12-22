@@ -10,10 +10,11 @@ import * as Windows from '../common/windows.helpers.js';
 import type { WindowGroup } from './group.js';
 import { createGroup } from './group.factory.js';
 import { nextKind } from './group.helpers.js';
-import type { GroupHost, GroupKind } from './group.types.js';
+import type { GroupHost, GroupKind, RememberedGroup } from './group.types.js';
 import {
     LAYOUT_KEYS,
     PLACEMENT_CHECKS,
+    RECALL_MILLISECONDS,
     SETTLE_MICROSECONDS,
     SETTLE_MILLISECONDS,
 } from './groupManager.constants.js';
@@ -45,6 +46,10 @@ export class GroupManager implements GroupHost {
     #focusedGroup: WindowGroup | null = null;
 
     #propagating = false;
+
+    #placing = true;
+
+    #awaitingRecall: readonly RememberedGroup[] = [];
 
     #nextId = 1;
 
@@ -119,6 +124,55 @@ export class GroupManager implements GroupHost {
         this.#changeQueued = null;
     }
 
+    remember(): RememberedGroup[] {
+        const current = this.groups.map(group => ({
+            kind: group.kind,
+            name: group.name,
+            windows: [...group.windows],
+            layout: group.saveLayout(),
+        }));
+
+        return [...this.#awaitingRecall, ...current];
+    }
+
+    // GNOME restarts extensions one after another, and a taskbar that is not back yet would shift the group
+    recallSoon(remembered: readonly RememberedGroup[]): void {
+        if (remembered.length === 0) {
+            return;
+        }
+
+        this.#awaitingRecall = remembered;
+        this.scheduler.timeout(RECALL_MILLISECONDS, () => {
+            this.#awaitingRecall = [];
+            this.#recall(remembered);
+        });
+    }
+
+    // Windows can close while the extension is off, for example behind the lock screen
+    #recall(remembered: readonly RememberedGroup[]): void {
+        const open = new Set(global.display.list_all_windows());
+
+        for (const { kind, name, windows, layout } of remembered) {
+            const left = windows.filter(
+                window => open.has(window) && this.groupOf(window) === null,
+            );
+
+            if (left.length < 2) {
+                continue;
+            }
+
+            const group = this.#placeOnce(() => {
+                const created = this.#create(kind, layout.area, left);
+
+                created.restoreLayout(layout);
+
+                return created;
+            });
+
+            group.name = name;
+        }
+    }
+
     onChanged(listener: () => void): () => void {
         this.#listeners.add(listener);
 
@@ -150,9 +204,15 @@ export class GroupManager implements GroupHost {
             window.change_workspace(workspace);
         }
 
-        const group = anchorGroup ?? this.#create(kind, this.#areaOf(anchor), [anchor]);
+        const area = this.#areaOf(anchor);
 
-        this.#attach(group, window);
+        this.#placeOnce(() => {
+            const group = anchorGroup ?? this.#create(kind, area, [anchor]);
+
+            this.#attach(group, window);
+
+            return group;
+        });
     }
 
     leave(window: Meta.Window): void {
@@ -191,7 +251,7 @@ export class GroupManager implements GroupHost {
 
         this.dissolve(group);
 
-        const created = this.#create(kind, area, windows);
+        const created = this.#placeOnce(() => this.#create(kind, area, windows));
 
         created.name = group.name;
     }
@@ -216,8 +276,25 @@ export class GroupManager implements GroupHost {
         this.#moveTo(window, rect, true);
     }
 
+    // Two sizes in a row can leave a Wayland app on the first one, which then looks like its minimum
+    #placeOnce(build: () => WindowGroup): WindowGroup {
+        this.#placing = false;
+
+        let group: WindowGroup;
+
+        try {
+            group = build();
+        } finally {
+            this.#placing = true;
+        }
+
+        group.layout();
+
+        return group;
+    }
+
     #moveTo(window: Meta.Window, rect: Rect, byUser: boolean): void {
-        if (window.is_fullscreen()) {
+        if (!this.#placing || window.is_fullscreen()) {
             return;
         }
 
@@ -232,7 +309,7 @@ export class GroupManager implements GroupHost {
         if (this.#groupOf.has(window)) {
             this.#settleUntil.set(window, GLib.get_monotonic_time() + SETTLE_MICROSECONDS);
             this.#lastFrames.set(window, rect);
-            this.#placements.set(window, { rect, from });
+            this.#placements.set(window, { rect, from, retried: false });
             this.#checkPlacementLater(window, 1);
         }
     }
@@ -262,10 +339,21 @@ export class GroupManager implements GroupHost {
             return;
         }
 
-        const unanswered = sameSize(placement.from, actual);
+        const unanswered = !placement.retried && sameSize(placement.from, actual);
 
         if (unanswered && attempt < PLACEMENT_CHECKS) {
             this.#checkPlacementLater(window, attempt + 1);
+            return;
+        }
+
+        // A window that was just unmaximized can answer with a size nobody asked for, so ask once more before believing it
+        if (!placement.retried) {
+            const { rect } = placement;
+
+            this.#settleUntil.set(window, GLib.get_monotonic_time() + SETTLE_MICROSECONDS);
+            this.#placements.set(window, { rect, from: actual, retried: true });
+            window.move_resize_frame(false, rect.x, rect.y, rect.width, rect.height);
+            this.#checkPlacementLater(window, 1);
             return;
         }
 
